@@ -48,6 +48,8 @@ jobs:
           pip install -r backend/requirements-dev.txt
       - name: Create the disposable schema
         run: DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head
+      - name: Create tables missing from the published migration chain
+        run: python -c "from sqlalchemy import create_engine; from backend.database.base import Base; import os; e = create_engine(os.environ['TEST_DATABASE_URL']); Base.metadata.create_all(bind=e)"
       - name: Verify test database identity (read-only)
         run: python scripts/verify_test_database_identity.py
       - name: Lane D - destructive integration on the disposable service
