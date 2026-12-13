@@ -149,6 +149,33 @@ def install() -> None:
     _installed = True
 
 
+def _fk_off(dbapi_connection, _record) -> None:  # noqa: ANN001
+    """Listener اختصاصی Migration: FK را خاموش و مقدار را تأیید می‌کند.
+
+    تابع در سطح ماژول ثابت است تا ``event.contains`` بتواند ثبت قبلی آن را روی
+    هر Engine تشخیص دهد و از ثبت تکراری جلوگیری کند.
+    """
+    if not isinstance(dbapi_connection, sqlite3.Connection):
+        return
+    try:
+        dbapi_connection.execute("PRAGMA foreign_keys=OFF").close()
+        state = _read_state(dbapi_connection)
+        if state != 0:
+            raise RuntimeError(
+                "SQLite FOREIGN KEY isolation could not be disabled for "
+                "migration: `PRAGMA foreign_keys=OFF` resulted in "
+                f"{state!r}, expected 0. Foreign Key isolation for "
+                "migration has not been established; continuing execution "
+                "is not permitted."
+            )
+    except BaseException:  # noqa: BLE001 — اتصال نیمه‌ساخته نباید باز بماند
+        try:
+            dbapi_connection.close()
+        except Exception:  # noqa: BLE001
+            pass
+        raise
+
+
 def disable_for_migration(engine: Engine) -> None:
     """FK را **فقط** برای اتصال‌های همین Engine خاموش می‌کند (مخصوص Alembic).
 
@@ -156,14 +183,21 @@ def disable_for_migration(engine: Engine) -> None:
     تغییر نام) با FK فعال می‌تواند در میانهٔ کپی شکست بخورد. Alembic هم همین را
     توصیه می‌کند. این تابع سیاست عمومی را دور نمی‌زند: فقط Engine موقتِ همان
     اجرای Migration را هدف می‌گیرد و هر Engine تازهٔ برنامه دوباره ``=1`` دارد.
+
+    پس از اجرای ``PRAGMA foreign_keys=OFF`` مقدار واقعی خوانده می‌شود؛ اگر دقیقاً
+    ``0`` نباشد ``RuntimeError`` بالا می‌رود و ادامهٔ کار مجاز نیست (شکست خاموش
+    ممنوع). در شکست، Connection نیمه‌ساخته بسته می‌شود.
+
+    Idempotent: فراخوانی مکرر روی یک Engine Listener تکراری ثبت نمی‌کند
+    (بررسی با ``event.contains``).
     """
     if engine.dialect.name != "sqlite":
         return
 
-    @event.listens_for(engine, "connect")
-    def _fk_off(dbapi_connection, _record) -> None:  # noqa: ANN001
-        if isinstance(dbapi_connection, sqlite3.Connection):
-            dbapi_connection.execute("PRAGMA foreign_keys=OFF")
+    if not event.contains(engine, "connect", _fk_off):
+        event.listen(engine, "connect", _fk_off)
+
+
 
 
 def _connect(
@@ -209,7 +243,22 @@ def connect_readonly(database: str | Path, *, timeout: float = 30.0) -> sqlite3.
     برای گزارش/بازرسی/Backup؛ نوشتن روی چنین اتصالی از سوی SQLite رد می‌شود.
     FK اینجا برای «تغییر رفتار» روشن نمی‌شود؛ فقط وضعیت Connection معلوم و
     یکسان است و خواندن‌ها با واقعیت دیتابیس مقایسه‌پذیر می‌مانند.
+
+    **محدودیت سخت:** ``:memory:`` پذیرفته نمی‌شود. یک پایگاه دادهٔ حافظه‌ای
+    تضمین سخت Read-only ندارد (تنها ``query_only`` دارد که قابل خاموش‌کردن
+    است)، بنابراین بازگرداندن آن به‌عنوان Read-only گمراه‌کننده است. در صورت
+    ارسال ``:memory:`` (یا ``Path(":memory:")``) خطای ``ValueError`` بالا
+    می‌رود و هیچ Connection ساخته نمی‌شود.
     """
+    # Fail-closed: یک پایگاه حافظه‌ای هرگز به‌عنوان Read-only ارائه نمی‌شود.
+    if str(database) == ":memory:":
+        raise ValueError(
+            "Read-only mode is not supported for in-memory SQLite databases: "
+            "a hard read-only guarantee is not available for :memory: databases. "
+            "Use an existing file-backed SQLite database instead. "
+            "(Read-only mode برای SQLite حافظه‌ای تضمین سخت ندارد؛ "
+            "از SQLite فایل‌محور موجود استفاده شود.)"
+        )
     return _connect(database, readonly=True, timeout=timeout)
 
 

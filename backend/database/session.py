@@ -22,6 +22,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.core.config import get_settings
+from backend.database import sqlite_policy
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
@@ -67,6 +68,7 @@ def get_engine() -> Engine:
             }
             if url.startswith("postgresql"):
                 kwargs["connect_args"] = {"connect_timeout": 10}
+        sqlite_policy.install()
         _engine = create_engine(url, **kwargs)
         _install_sqlite_compat(_engine)
     return _engine
