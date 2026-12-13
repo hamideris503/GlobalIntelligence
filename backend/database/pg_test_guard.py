@@ -251,9 +251,16 @@ class PgIdentity:
         )
 
 
+def _normalize_addr(addr: str) -> str:
+    text = (addr or "").strip().lower()
+    if "/" in text:
+        text = text.split("/", 1)[0]
+    return text
+
+
 def _is_loopback(addr: str) -> bool:
     try:
-        return ipaddress.ip_address(addr).is_loopback
+        return ipaddress.ip_address(_normalize_addr(addr)).is_loopback
     except ValueError:
         return False
 
@@ -261,7 +268,7 @@ def _is_loopback(addr: str) -> bool:
 def _is_private(addr: str) -> bool:
     """True for RFC1918 / link-local addresses used by containerised CI services."""
     try:
-        ip = ipaddress.ip_address(addr)
+        ip = ipaddress.ip_address(_normalize_addr(addr))
         return ip.is_private and not ip.is_loopback
     except ValueError:
         return False
