@@ -1,0 +1,64 @@
+name: pg-destructive-lane
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "backend/database/pg_test_guard.py"
+      - "tests/_pg_lane.py"
+      - "tests/test_wp_30_18_pg_test_guard.py"
+      - "tests/test_wp_30_19_pg_ci_lane.py"
+      - "scripts/verify_test_database_identity.py"
+      - "scripts/test_lane_report.py"
+
+jobs:
+  pg-destructive-lane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: gi_test_ci
+          POSTGRES_USER: gi_user
+          POSTGRES_PASSWORD: gi_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U gi_user -d gi_test_ci"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://gi_user:gi_password@127.0.0.1:5433/gi_test_ci
+      ALLOW_DESTRUCTIVE_PG_TESTS: "1"
+      POSTGRES_HOST: postgres
+      DATABASE_URL: postgresql+psycopg://gi_user:gi_password@127.0.0.1:5433/postgres
+      MOCK_MODE: "true"
+      APP_ENV: development
+      API_KEY: ""
+      APP_ENCRYPTION_KEY: "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install -r backend/requirements-dev.txt
+      - name: Create the disposable schema
+        run: DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head
+      - name: Verify test database identity (read-only)
+        run: python scripts/verify_test_database_identity.py
+      - name: Lane D - destructive integration on the disposable service
+        timeout-minutes: 10
+        run: |
+          mkdir -p reports
+          pytest tests/test_wp_30_18_pg_test_guard.py \
+            tests/test_wp_30_19_pg_ci_lane.py -q \
+            --junitxml=reports/lane-d.xml
+      - name: Lane D report
+        if: always()
+        run: |
+          python scripts/test_lane_report.py --lane D --junit reports/lane-d.xml \
+            --summary "$GITHUB_STEP_SUMMARY"
