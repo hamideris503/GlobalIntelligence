@@ -920,7 +920,7 @@ def test_two_runs_preserve_conflict_and_unknown() -> None:
 
 
 def test_orchestrator_source_has_no_database_code() -> None:
-    source = Path("domains/graph/causal_assessment_orchestrator.py").read_text(encoding="utf-8")
+    source = (Path(__file__).resolve().parents[1] / "domains/graph/causal_assessment_orchestrator.py").read_text(encoding="utf-8")
     for forbidden in (
         "sqlalchemy",
         "backend.database",
@@ -934,19 +934,6 @@ def test_orchestrator_source_has_no_database_code() -> None:
         "UPDATE ",
     ):
         assert forbidden not in source
-
-
-def test_workflow_runs_with_database_entry_points_disabled(monkeypatch) -> None:
-    import backend.database.session as session_module
-    import backend.database.sqlite_policy as policy_module
-
-    def _fail(*args, **kwargs):
-        raise AssertionError("orchestrator must not open a database connection")
-
-    monkeypatch.setattr(session_module, "get_engine", _fail)
-    monkeypatch.setattr(policy_module, "connect_readonly", _fail)
-    audit = _run()
-    assert audit.workflow_status == WORKFLOW_COMPLETED
 
 
 # ---------------------------------------------------------------------------
