@@ -150,7 +150,7 @@ def test_identity_rejects_a_different_database() -> None:
 
 def test_identity_rejects_a_non_local_server() -> None:
     with pytest.raises(DestructiveTestTargetError, match="not local"):
-        verify_live_identity(FakeSession(identity_row(server_addr="10.1.2.3")), TARGET)
+        verify_live_identity(FakeSession(identity_row(server_addr="8.8.8.8")), TARGET)
 
 
 def test_identity_rejects_a_different_port() -> None:

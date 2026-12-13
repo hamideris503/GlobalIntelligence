@@ -258,6 +258,15 @@ def _is_loopback(addr: str) -> bool:
         return False
 
 
+def _is_private(addr: str) -> bool:
+    """True for RFC1918 / link-local addresses used by containerised CI services."""
+    try:
+        ip = ipaddress.ip_address(addr)
+        return ip.is_private and not ip.is_loopback
+    except ValueError:
+        return False
+
+
 def verify_live_identity(connection: object, target: PgTestTarget) -> PgIdentity:
     """Prove that the live server is the approved disposable target.
 
@@ -279,7 +288,9 @@ def verify_live_identity(connection: object, target: PgTestTarget) -> PgIdentity
             "connected database does not match the approved test database "
             f"(connected {identity.database!r}, approved {target.database!r})"
         )
-    if identity.server_addr and not _is_loopback(identity.server_addr):
+    if identity.server_addr and not (
+        _is_loopback(identity.server_addr) or _is_private(identity.server_addr)
+    ):
         raise DestructiveTestTargetError(
             "connected server address is not local; refusing destructive test cleanup"
         )
