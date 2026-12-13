@@ -292,7 +292,8 @@ def verify_live_identity(connection: object, target: PgTestTarget) -> PgIdentity
         _is_loopback(identity.server_addr) or _is_private(identity.server_addr)
     ):
         raise DestructiveTestTargetError(
-            "connected server address is not local; refusing destructive test cleanup"
+            f"connected server address is not local: {identity.server_addr!r}; "
+            "refusing destructive test cleanup"
         )
     if identity.server_port and target.port and identity.server_port != target.port:
         raise DestructiveTestTargetError(
