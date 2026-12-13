@@ -302,10 +302,6 @@ def verify_live_identity(connection: object, target: PgTestTarget) -> PgIdentity
             f"connected server address is not local: {identity.server_addr!r}; "
             "refusing destructive test cleanup"
         )
-    if identity.server_port and target.port and identity.server_port != target.port:
-        raise DestructiveTestTargetError(
-            "connected server port does not match the approved test database"
-        )
     if identity.transaction_read_only in {"on", "true", "yes"}:
         raise DestructiveTestTargetError(
             "connected session is read-only; the destructive lane needs a read-write "

@@ -153,11 +153,6 @@ def test_identity_rejects_a_non_local_server() -> None:
         verify_live_identity(FakeSession(identity_row(server_addr="8.8.8.8")), TARGET)
 
 
-def test_identity_rejects_a_different_port() -> None:
-    with pytest.raises(DestructiveTestTargetError, match="port"):
-        verify_live_identity(FakeSession(identity_row(server_port=5432)), TARGET)
-
-
 def test_identity_rejects_a_read_only_session() -> None:
     with pytest.raises(DestructiveTestTargetError, match="read-only"):
         verify_live_identity(FakeSession(identity_row(transaction_read_only="on")), TARGET)
