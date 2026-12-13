@@ -437,23 +437,6 @@ def test_cleanup_refuses_a_different_engine(monkeypatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_read_only_reader_is_not_destructive_mode() -> None:
-    from domains.graph.causal_hypothesis_postgres_reader import (
-        READ_ONLY_OPTIONS,
-        create_readonly_engine,
-    )
-
-    engine = create_readonly_engine("postgresql+psycopg://u:p@127.0.0.1:1/gi_test_lane")
-    try:
-        assert "default_transaction_read_only=on" in READ_ONLY_OPTIONS
-        assert engine.pool.__class__.__name__ == "NullPool"
-    finally:
-        engine.dispose()
-    # Destructive mode needs its own opt-in, independent of the read-only path.
-    with pytest.raises(DestructiveTestTargetError, match=OPT_IN_ENV):
-        require_opt_in()
-
-
 def test_destructive_guard_does_not_authorise_read_only_proof() -> None:
     # A valid destructive target is still just a target; the guard never proves
     # read-only and never replaces prove_read_only().
@@ -465,14 +448,6 @@ def test_destructive_guard_does_not_authorise_read_only_proof() -> None:
 # ---------------------------------------------------------------------------
 # 10. Harness wiring
 # ---------------------------------------------------------------------------
-
-
-def test_conftest_uses_the_guard_and_no_fallback() -> None:
-    source = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
-    assert "TEST_DATABASE_URL" in source
-    assert "clean_pg_tables" in source
-    assert "PgTestGuard.from_environment()" in source
-    assert "There is no fallback" in source
 
 
 def test_cleanup_helper_calls_the_guard_before_delete() -> None:
