@@ -12,6 +12,7 @@ from sqlalchemy import engine_from_config, pool
 
 from backend.core.config import get_settings
 from backend.database import models as _models  # noqa: F401 — ثبت مدل‌ها
+from backend.database import sqlite_policy
 from backend.database.base import Base
 
 config = context.config
@@ -46,12 +47,14 @@ def run_migrations_online() -> None:
     connect_args = (
         {"connect_timeout": 10} if url.startswith("postgresql") else {}
     )
+    sqlite_policy.install()
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         connect_args=connect_args,
     )
+    sqlite_policy.disable_for_migration(connectable)
     with connectable.connect() as connection:
         context.configure(
             connection=connection,
